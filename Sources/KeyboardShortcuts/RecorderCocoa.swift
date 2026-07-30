@@ -166,7 +166,27 @@ extension KeyboardShortcuts {
 
 		/// :nodoc:
 		public func controlTextDidEndEditing(_ object: Notification) {
-			endRecording()
+			// Setting `showsCancelButton` mutates the cell while the field editor
+			// is installed, which makes AppKit end and restart editing. On macOS
+			// 26 and later that lands after the event monitor is armed, so ending
+			// here would tear the monitor down before the user can press a key.
+			//
+			// Focus cannot be tested synchronously: the field editor is still
+			// attached to this control whenever this fires, spurious or genuine.
+			// Compare the window's first responder against our own field editor
+			// on the next run-loop turn instead, by which point AppKit has either
+			// reinstalled the editor (spurious) or moved on (genuine).
+			DispatchQueue.main.async { [weak self] in
+				guard let self else {
+					return
+				}
+
+				if let editor = currentEditor(), window?.firstResponder === editor {
+					return
+				}
+
+				endRecording()
+			}
 		}
 
 		/// :nodoc:
@@ -231,7 +251,10 @@ extension KeyboardShortcuts {
 				}
 
 				guard event.isKeyEvent else {
-					return nil
+					// Pass non-key events through. Swallowing them stops clicks
+					// inside the field from reaching the cancel button, so the
+					// user cannot clear an existing shortcut.
+					return event
 				}
 
 				if
