@@ -69,7 +69,11 @@ eventMonitor = LocalEventMonitor(events: [.leftMouseDown, .rightMouseDown]) { ev
 final class LocalEventMonitor {
 	private let events: NSEvent.EventTypeMask
 	private let callback: (NSEvent) -> NSEvent?
-	private weak var monitor: AnyObject?
+	// `addLocalMonitorForEvents` returns an autoreleased object that the caller
+	// owns until it is passed to `removeMonitor`. Held weakly it is deallocated
+	// when the autorelease pool drains at the end of the current run-loop turn,
+	// so the monitor stops receiving events before the user can press a key.
+	private var monitor: AnyObject?
 
 	init(events: NSEvent.EventTypeMask, callback: @escaping (NSEvent) -> NSEvent?) {
 		self.events = events
